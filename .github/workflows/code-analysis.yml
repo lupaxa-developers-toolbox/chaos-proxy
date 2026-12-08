@@ -1,0 +1,60 @@
+name: Code Analysis
+
+on:
+  push:
+    branches:
+      - "**"
+    paths: &codeql-paths
+      # Python
+      - "**/*.py"
+      - "**/pyproject.toml"
+      - "**/setup.cfg"
+      - "**/setup.py"
+      - "**/requirements*.txt"
+      - "**/poetry.lock"
+      - "**/Pipfile"
+      - "**/Pipfile.lock"
+  pull_request:
+    branches:
+      - "master"
+    paths: *codeql-paths
+  schedule:
+    - cron: "4 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  code-analysis:
+    name: Code Analysis
+    if: ${{ !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')) }}
+    uses: the-lupaxa-project/workflows/.github/workflows/reusable-code-analysis.yml@master
+    with:
+      languages: "python"
+    secrets:
+      SLACK_CODEQL_WEBHOOK_URL: ${{ secrets.SLACK_CODEQL_WEBHOOK_URL }}
+
+  generate-workflow-summary:
+    name: Generate Workflow Summary
+    needs:
+      - code-analysis
+    if: ${{ always() && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')) }}
+    uses: the-lupaxa-project/workflows/.github/workflows/reusable-workflow-summary.yml@master
+
+  generate-workflow-notifications:
+    name: Generate Workflow Notifications
+    needs:
+      - generate-workflow-summary
+    if: ${{ always() && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')) }}
+    uses: the-lupaxa-project/workflows/.github/workflows/reusable-workflow-notifier.yml@master
+    with:
+      notify_on_results: "failure,timed_out"
+    secrets:
+      slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}

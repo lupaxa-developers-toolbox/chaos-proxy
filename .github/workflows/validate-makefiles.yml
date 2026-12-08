@@ -1,0 +1,63 @@
+name: Validate Makefiles
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - ".github/workflows/validate-makefiles.yml"
+      - "Makefile"
+      - "makefile"
+      - "GNUmakefile"
+      - "**/*.mk"
+      - "**/*.make"
+      - "Makefile.*"
+      - "checkmake.ini"
+
+  pull_request:
+    branches:
+      - "master"
+    paths:
+      - ".github/workflows/validate-makefiles.yml"
+      - "Makefile"
+      - "makefile"
+      - "GNUmakefile"
+      - "**/*.mk"
+      - "**/*.make"
+      - "Makefile.*"
+      - "checkmake.ini"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  validate-makefiles:
+    name: Validate Makefiles
+    if: ${{ !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')) }}
+    uses: the-lupaxa-project/workflows/.github/workflows/reusable-makefile-linter.yml@master
+    with:
+      check_conventions: true
+      exclude_files: "^site/|^mkdocs/|^\\.makefiles/"
+
+  generate-workflow-summary:
+    name: Generate Workflow Summary
+    needs:
+      - validate-makefiles
+    if: ${{ always() && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')) }}
+    uses: the-lupaxa-project/workflows/.github/workflows/reusable-workflow-summary.yml@master
+
+  generate-workflow-notifications:
+    name: Generate Workflow Notifications
+    needs:
+      - generate-workflow-summary
+    if: ${{ always() && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')) }}
+    uses: the-lupaxa-project/workflows/.github/workflows/reusable-workflow-notifier.yml@master
+    with:
+      notify_on_results: "failure,timed_out"
+    secrets:
+      slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}

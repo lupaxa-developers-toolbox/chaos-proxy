@@ -1,0 +1,12 @@
+/* =============================================================================
+ * Header lists the pages. Below 68em the primary sidebar is the drawer.
+ *
+ * Loaded when mkdocs.yml sets hide_primary_sidebar or hide_secondary_sidebar.
+ * The secondary column is omitted in overrides/main.html.
+ * ============================================================================= */
+
+@media not screen and (max-width: 68em) {
+  .md-sidebar--primary {
+    display: none;
+  }
+}

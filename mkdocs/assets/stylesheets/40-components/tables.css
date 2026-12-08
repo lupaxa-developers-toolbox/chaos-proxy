@@ -1,0 +1,133 @@
+/* =============================================================================
+ * Tables
+ *
+ * Material wraps tables in `.md-typeset__scrollwrap` > `.md-typeset__table` and
+ * defaults the table to `display: inline-block` with horizontal padding on the
+ * wrapper. That shrinks the visible table vs adjacent code blocks. Force the
+ * wrappers and table to the full content width, then apply column proportions.
+ * ============================================================================= */
+
+.md-typeset .md-typeset__scrollwrap {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0;
+}
+
+/* Material: display:inline-block; padding:0 .8rem — padding is what leaves a
+   visible gap vs full-width code fences. */
+.md-typeset .md-typeset__table {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-bottom: 0.5em;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: var(--lupaxa-radius-button);
+  box-sizing: border-box;
+}
+
+.md-typeset .md-typeset__table table,
+.md-typeset table:not([class]) {
+  display: table !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  table-layout: fixed;
+  margin: 0 !important;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--lupaxa-radius-button);
+  overflow: hidden;
+}
+
+.md-typeset table:not([class]),
+.md-typeset .md-typeset__table table {
+  color: var(--md-default-fg-color);
+  background-color: var(--lupaxa-card-bg);
+  border: 1px solid color-mix(in srgb, var(--lupaxa-light-blue) 28%, transparent);
+}
+
+.md-typeset table:not([class]) th,
+.md-typeset table:not([class]) td,
+.md-typeset .md-typeset__table table th,
+.md-typeset .md-typeset__table table td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+
+.md-typeset table:not([class]) th,
+.md-typeset .md-typeset__table table th {
+  color: var(--lupaxa-white);
+  background-color: var(--lupaxa-blue);
+  border-color: color-mix(in srgb, var(--lupaxa-light-blue) 35%, var(--lupaxa-blue));
+  font-weight: 650;
+}
+
+.md-typeset table:not([class]) td,
+.md-typeset .md-typeset__table table td {
+  color: var(--md-default-fg-color);
+  background-color: color-mix(in srgb, var(--lupaxa-dark-blue) 35%, var(--lupaxa-card-bg));
+  border-top-color: color-mix(in srgb, var(--lupaxa-light-blue) 22%, transparent);
+}
+
+.md-typeset table:not([class]) tbody tr:nth-child(even) td,
+.md-typeset .md-typeset__table table tbody tr:nth-child(even) td {
+  background-color: color-mix(in srgb, var(--lupaxa-card-bg-raised) 55%, var(--lupaxa-card-bg));
+}
+
+.md-typeset table:not([class]) tbody tr:hover,
+.md-typeset .md-typeset__table table tbody tr:hover {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.md-typeset table:not([class]) tbody tr:hover td,
+.md-typeset .md-typeset__table table tbody tr:hover td {
+  background-color: color-mix(in srgb, var(--lupaxa-light-blue) 16%, var(--lupaxa-card-bg-raised));
+}
+
+.md-typeset table:not([class]) th a,
+.md-typeset .md-typeset__table table th a {
+  color: var(--lupaxa-white);
+}
+
+/* 2 columns — label | description */
+.md-typeset table:not([class]) tr > :nth-child(1):nth-last-child(2),
+.md-typeset .md-typeset__table table tr > :nth-child(1):nth-last-child(2) {
+  width: 32%;
+}
+
+.md-typeset table:not([class]) tr > :nth-child(2):nth-last-child(1),
+.md-typeset .md-typeset__table table tr > :nth-child(2):nth-last-child(1) {
+  width: 68%;
+}
+
+/* 3 columns — key | meta | description */
+.md-typeset table:not([class]) tr > :nth-child(1):nth-last-child(3),
+.md-typeset .md-typeset__table table tr > :nth-child(1):nth-last-child(3) {
+  width: 18%;
+}
+
+.md-typeset table:not([class]) tr > :nth-child(2):nth-last-child(2),
+.md-typeset .md-typeset__table table tr > :nth-child(2):nth-last-child(2) {
+  width: 22%;
+}
+
+.md-typeset table:not([class]) tr > :nth-child(3):nth-last-child(1),
+.md-typeset .md-typeset__table table tr > :nth-child(3):nth-last-child(1) {
+  width: 60%;
+}
+
+/* 4 columns — even split */
+.md-typeset table:not([class]) tr > :nth-child(1):nth-last-child(4),
+.md-typeset table:not([class]) tr > :nth-child(2):nth-last-child(3),
+.md-typeset table:not([class]) tr > :nth-child(3):nth-last-child(2),
+.md-typeset table:not([class]) tr > :nth-child(4):nth-last-child(1),
+.md-typeset .md-typeset__table table tr > :nth-child(1):nth-last-child(4),
+.md-typeset .md-typeset__table table tr > :nth-child(2):nth-last-child(3),
+.md-typeset .md-typeset__table table tr > :nth-child(3):nth-last-child(2),
+.md-typeset .md-typeset__table table tr > :nth-child(4):nth-last-child(1) {
+  width: 25%;
+}
