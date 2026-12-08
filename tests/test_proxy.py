@@ -20,6 +20,7 @@ from lupaxa.chaos_proxy.config import ConfigError, FaultSpec, MatchSpec, ProxyCo
 from lupaxa.chaos_proxy.dashboard import render_status
 from lupaxa.chaos_proxy.engine import RequestContext, RuleEngine
 from lupaxa.chaos_proxy.profiles import builtin_names, export_profile, get_profile, save_profile
+from lupaxa.chaos_proxy.proxy import _join_upstream
 from lupaxa.chaos_proxy.redact import redact_headers
 
 
@@ -382,7 +383,22 @@ def test_tls_verification_defaults_on() -> None:
     proxy.config = proxy.config.model_copy(update={"upstream": proxy.config.upstream.model_copy(update={"verify_tls": False})})
     assert isinstance(proxy._ssl_param(), ssl.SSLContext)
     plain = ChaosProxy.from_upstream("http://127.0.0.1:9")
-    assert plain._ssl_param() is False
+    assert plain._ssl_param() is True
+
+
+def test_upstream_url_keeps_the_configured_host() -> None:
+    base = "http://127.0.0.1:9/api"
+    assert _join_upstream(base, "/v1?x=1") == "http://127.0.0.1:9/api/v1?x=1"
+    assert _join_upstream(base, "//evil.example/x") == base
+    assert _join_upstream(base, "/ok\nHost: evil.example") == base
+
+
+def test_record_strips_line_breaks() -> None:
+    proxy = ChaosProxy.from_upstream("http://127.0.0.1:9")
+    proxy.record("request", "GET /ok\r\nINFO forged", path="/ok\nmore")
+    event = proxy.events[-1]
+    assert event["message"] == "GET /ok INFO forged"
+    assert event["path"] == "/ok more"
 
 
 def test_profiles_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

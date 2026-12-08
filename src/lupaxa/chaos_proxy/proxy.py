@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import re
 import secrets
 import socket
 import ssl
@@ -13,6 +14,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from aiohttp import ClientSession, ClientTimeout, web
 
@@ -53,6 +55,25 @@ class _Outcome:
 
 LOGGER = logging.getLogger("lupaxa.chaos_proxy")
 LOGGER.addHandler(logging.NullHandler())
+_UPSTREAM_PATH = r"/(?:[^/\r\n\x00][^\r\n\x00]*)?"
+
+
+def _log_text(value: str) -> str:
+    """Remove line breaks so a request value cannot forge another log line."""
+    return value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+
+
+def _join_upstream(base: str, raw: str) -> str:
+    """Append a request path to the configured upstream. A path that would change the host is dropped."""
+    if re.fullmatch(_UPSTREAM_PATH, raw):
+        joined = f"{base}{raw}"
+        parsed = urlsplit(joined)
+        expected = urlsplit(base)
+        if parsed.scheme == expected.scheme and parsed.netloc == expected.netloc:
+            return joined
+    return base
+
+
 HOP_BY_HOP = frozenset(
     {
         "connection",
@@ -221,10 +242,12 @@ class ChaosProxy:
         return load_scenario(path)
 
     def record(self, kind: str, message: str, **fields: object) -> None:
-        event = {"kind": kind, "message": message, "time": time.time(), **redact_mapping(fields)}
+        safe_message = _log_text(message)
+        safe_fields = {key: _log_text(item) if isinstance(item, str) else item for key, item in fields.items()}
+        event = {"kind": kind, "message": safe_message, "time": time.time(), **redact_mapping(safe_fields)}
         self.events.append(event)
         self.events = self.events[-200:]
-        LOGGER.info("%s", message, extra={"chaos": event})
+        LOGGER.info("%s", safe_message, extra={"chaos": event})
         for callback in self.callbacks:
             result = callback(event)
             if asyncio.iscoroutine(result):
@@ -515,7 +538,7 @@ class ChaosProxy:
         self.metrics.active += 1
         self.metrics.total += 1
         started = time.monotonic()
-        request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+        request_id = _log_text(request.headers.get("X-Request-Id") or "") or uuid.uuid4().hex
         try:
             return await self._exchange(request, request_id)
         except asyncio.CancelledError:
@@ -525,7 +548,7 @@ class ChaosProxy:
         except web.HTTPException:
             raise
         except Exception:
-            LOGGER.exception("request failed", extra={"chaos": {"request_id": request_id, "path": request.path}})
+            LOGGER.exception("request failed", extra={"chaos": {"request_id": request_id, "path": _log_text(request.path)}})
             self.metrics.note_status(502)
             return web.Response(status=502, text="upstream unavailable", headers={"X-Request-Id": request_id})
         finally:
@@ -539,7 +562,7 @@ class ChaosProxy:
         self.metrics.active += 1
         self.metrics.total += 1
         started = time.monotonic()
-        request_id = headers.get("X-Request-Id") or headers.get("x-request-id") or uuid.uuid4().hex
+        request_id = _log_text(headers.get("X-Request-Id") or headers.get("x-request-id") or "") or uuid.uuid4().hex
         try:
             outcome = await self._decide(method, url, headers, body, path, query, request_id)
             if outcome.disconnect:
@@ -548,7 +571,7 @@ class ChaosProxy:
         except asyncio.CancelledError:
             raise
         except Exception:
-            LOGGER.exception("request failed", extra={"chaos": {"request_id": request_id, "path": path}})
+            LOGGER.exception("request failed", extra={"chaos": {"request_id": request_id, "path": _log_text(path)}})
             self.metrics.note_status(502)
             return 502, {"X-Request-Id": request_id}, b"upstream unavailable"
         finally:
@@ -667,21 +690,18 @@ class ChaosProxy:
             raise
 
     def _upstream_url(self, request: web.Request) -> str:
-        base = self.config.upstream.url
-        path = request.path_qs if request.path_qs else request.path
-        if path.startswith("/"):
-            return f"{base}{path}"
-        return f"{base}/{path}"
+        """Join the configured upstream with the request path. The host stays the configured host."""
+        raw = request.path_qs if request.path_qs else request.path
+        return _join_upstream(self.config.upstream.url, raw)
 
-    def _ssl_param(self) -> bool | ssl.SSLContext:
-        if not self.config.upstream.url.startswith("https://"):
-            return False
-        if self.config.upstream.verify_tls:
-            return True
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-        return context
+    def _ssl_param(self) -> ssl.SSLContext | bool:
+        """TLS setting for the upstream request. Plain HTTP and verified HTTPS keep certificate checks on."""
+        if self.config.upstream.url.startswith("https://") and not self.config.upstream.verify_tls:
+            context = ssl.create_default_context()
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+            return context
+        return True
 
     def _apply_response(self, upstream: dict[str, Any], effects: list[Effect]) -> tuple[bytes, int, dict[str, str]]:
         status = int(upstream["status"])

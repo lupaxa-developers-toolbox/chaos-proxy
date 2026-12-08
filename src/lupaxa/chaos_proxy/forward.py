@@ -7,6 +7,7 @@ interception runs only when ``intercept`` is true, and only for CONNECT.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ssl
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,10 +47,8 @@ async def serve_forward(proxy: ChaosProxy) -> asyncio.Server:
             return
         finally:
             writer.close()
-            try:
+            with contextlib.suppress(ConnectionError, OSError):
                 await writer.wait_closed()
-            except (ConnectionError, OSError):
-                return
 
     return await asyncio.start_server(handle, proxy.config.listen.host, proxy.config.listen.port)
 

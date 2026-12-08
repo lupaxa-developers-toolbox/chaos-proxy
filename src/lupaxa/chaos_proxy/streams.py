@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from urllib.parse import urlparse
 
 from lupaxa.chaos_proxy.config import ConfigError
@@ -48,6 +48,13 @@ async def _copy(proxy: ChaosProxy, source: asyncio.StreamReader, destination: as
         destination.close()
 
 
+def _as_datagram(transport: asyncio.BaseTransport, message: str) -> asyncio.DatagramTransport:
+    """Return a datagram transport. Python 3.11 implements sendto without subclassing DatagramTransport."""
+    if not callable(getattr(transport, "sendto", None)):
+        raise ConfigError(message)
+    return cast(asyncio.DatagramTransport, transport)
+
+
 async def serve_udp(proxy: ChaosProxy) -> asyncio.DatagramTransport:
     """Bind UDP and give each client its own connected socket to the upstream."""
     host, port = stream_endpoint(proxy.config.upstream.url)
@@ -55,20 +62,12 @@ async def serve_udp(proxy: ChaosProxy) -> asyncio.DatagramTransport:
     channels: dict[tuple[str, int], asyncio.DatagramTransport] = {}
 
     class Listen(asyncio.DatagramProtocol):
-        def __init__(self) -> None:
-            self.transport: asyncio.DatagramTransport | None = None
-
-        def connection_made(self, transport: asyncio.BaseTransport) -> None:
-            if isinstance(transport, asyncio.DatagramTransport):
-                self.transport = transport
-
         def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
             loop.create_task(forward(data, addr))
 
     protocol = Listen()
-    transport, _created = await loop.create_datagram_endpoint(lambda: protocol, local_addr=(proxy.config.listen.host, proxy.config.listen.port))
-    if not isinstance(transport, asyncio.DatagramTransport):
-        raise ConfigError("UDP listen socket was not created")
+    listen, _created = await loop.create_datagram_endpoint(lambda: protocol, local_addr=(proxy.config.listen.host, proxy.config.listen.port))
+    transport = _as_datagram(listen, "UDP listen socket was not created")
 
     async def connect(client: tuple[str, int]) -> asyncio.DatagramTransport:
         def factory() -> asyncio.DatagramProtocol:
@@ -85,11 +84,10 @@ async def serve_udp(proxy: ChaosProxy) -> asyncio.DatagramTransport:
 
             return Reply()
 
-        return_transport, _protocol = await loop.create_datagram_endpoint(factory, remote_addr=(host, port))
-        if not isinstance(return_transport, asyncio.DatagramTransport):
-            raise ConfigError("UDP upstream socket was not created")
-        proxy.udp_channels.append(return_transport)
-        return return_transport
+        upstream, _protocol = await loop.create_datagram_endpoint(factory, remote_addr=(host, port))
+        channel = _as_datagram(upstream, "UDP upstream socket was not created")
+        proxy.udp_channels.append(channel)
+        return channel
 
     async def forward(data: bytes, addr: tuple[str, int]) -> None:
         mutated = await proxy.mutate_async("request", data, path="/")
